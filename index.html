@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Krikbuzz Pulse</title>
+<script src="http://localhost:5000/socket.io/socket.io.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Arial}body{background:#14082e;color:#fff}
+header{padding:16px 5%;display:flex;justify-content:space-between;background:#1e0a45;border-bottom:2px solid #ffd700}
+.logo{font-size:26px;font-weight:900}.logo span{color:#ffd700}.live{background:#ff1744;padding:6px 12px;border-radius:20px;font-weight:900}
+.wrap{max-width:1100px;margin:auto;padding:16px;display:grid;grid-template-columns:2fr 1fr;gap:14px}
+.card{background:linear-gradient(145deg,#2a1160,#1e0a45);border:1px solid #ffd70055;border-radius:18px;padding:18px;margin-bottom:14px}
+.score{font-size:54px;font-weight:900;color:#ffd700}.bar{height:16px;background:#3b1d7a;border-radius:20px;overflow:hidden;display:flex;margin:10px 0}
+#indBar{background:#00b0ff;width:62%}#ausBar{background:#ffd700;flex:1}
+.btns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+button{padding:13px;border:0;border-radius:12px;font-weight:900;cursor:pointer;background:#3b1d7a;color:#fff}
+button:hover{background:#ffd700;color:#000}button:disabled{opacity:.4}
+input{width:100%;padding:12px;border-radius:10px;border:1px solid #ffd70055;background:#14082e;color:#fff;margin-top:10px}
+.chat{height:180px;overflow:auto;background:#14082e;border-radius:12px;padding:10px;margin:10px 0}.chat b{color:#ffd700}
+.balls{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.ball{width:38px;height:38px;border-radius:50%;background:#3b1d7a;display:flex;align-items:center;justify-content:center;font-weight:900}
+.four{background:#00c853}.six{background:#ff9100}.w{background:#ff1744}
+canvas{width:100%;height:90px;background:#14082e;border-radius:12px}.points{font-size:30px;color:#ffd700;font-weight:900}
+.ai{background:#2a1a00;border-left:5px solid #ffd700;padding:12px;border-radius:10px}
+table{width:100%;border-collapse:collapse}th{color:#ffd700;text-align:left;padding:8px}td{padding:9px;border-bottom:1px solid #3b1d7a}
+@media(max-width:800px){.wrap{grid-template-columns:1fr}}
+</style></head><body>
+<header><div class="logo">Krik<span>buzz</span> PULSE ⚡</div><div class="live">● LIVE</div></header>
+<div class="wrap"><div>
+<div class="card"><p>🇮🇳 IND vs AUS 🇦🇺 • 1st ODI</p>
+<div style="display:flex;justify-content:space-between;flex-wrap:wrap"><div><h2 id="batting">INDIA</h2><p>Overs <b id="overs">0.0</b> • CRR <b id="crr">0</b></p><p id="target"></p></div>
+<div class="score"><span id="score">0</span>/<span id="wickets">0</span></div></div>
+<h3>🤖 AI Win Predictor</h3><div class="bar"><div id="indBar"></div><div id="ausBar"></div></div>
+<p>IND <b id="indWin">62%</b> • AUS <b id="ausWin">38%</b></p><div class="balls" id="balls"></div></div>
+<div class="card"><h3>📈 Momentum Pulse</h3><canvas id="graph" width="700" height="120"></canvas>
+<h3 style="margin:12px 0">🤖 AI Commentary</h3><div class="ai" id="aiText">Match starting...</div>
+<button onclick="aiText.innerText='🔥 India super ga aadutundi!'" style="margin-top:10px">Telugu Commentary</button></div>
+<div class="card"><h3>🏏 Batters</h3><table><tr><th>Batter</th><th>R</th><th>B</th></tr>
+<tr><td>Rohit Sharma *</td><td>45</td><td>32</td></tr><tr><td>Virat Kohli</td><td>67</td><td>41</td></tr></table></div>
+</div><div>
+<div class="card"><h3>👤 Fan Login</h3><input id="nameIn" placeholder="Enter your name">
+<button onclick="login()" style="width:100%;margin-top:10px;background:#ffd700;color:#000">Login & Play</button>
+<p id="welcome" style="color:#ffd700;font-weight:700;margin-top:10px"></p></div>
+<div class="card"><h3>🎯 Predict Next Ball</h3><p class="points">⭐ <span id="points">0</span> pts</p>
+<div class="btns" id="predBtns">
+<button onclick="predict('0')">0</button><button onclick="predict('1')">1</button><button onclick="predict('4')">FOUR</button><button onclick="predict('6')">SIX</button>
+<button onclick="predict('W')">WICKET</button><button onclick="predict('2')">2</button><button onclick="predict('3')">3</button><button onclick="predict('1')">1+</button>
+</div><p id="predMsg" style="color:#ffd700;font-weight:700;margin-top:10px"></p></div>
+<div class="card"><h3>🏆 Leaderboard</h3><table><tr><th>Rank</th><th>Player</th><th>Correct</th><th>Points</th></tr><tbody id="leaderboard"></tbody></table></div>
+<div class="card"><h3>💬 Fan Room</h3><div class="chat" id="chat"><p><b>Rahul:</b> Kohli century 🔥</p><p><b>Priya:</b> IND win!</p></div>
+<input id="chatIn" placeholder="Type + Enter"></div>
+</div></div>
+<script>
+let myPred=null,points=0,correct=0,last=0,lastW=0,hist=[50,55,60,62];
+let players=[{n:"Rahul 🔥",c:8,p:800},{n:"Priya ⭐",c:7,p:700},{n:"Arjun",c:5,p:500},{n:"Sneha",c:4,p:400},{n:"You 👑",c:0,p:0,me:1}];
+const socket=io("http://localhost:5000");
+function board(){players.sort((a,b)=>b.p-a.p);leaderboard.innerHTML=players.map((x,i)=>`<tr style="background:${x.me?'#4a3200':''}"><td>${['🥇','🥈','🥉'][i]||'#'+(i+1)}</td><td><b>${x.n}</b></td><td>${x.c}</td><td style="color:#ffd700;font-weight:900">${x.p}</td></tr>`).join('')}
+function login(){if(!nameIn.value.trim())return alert("Name type cheyyi");players.find(x=>x.me).n=nameIn.value+" 👑";welcome.innerText="Welcome "+nameIn.value+" 🔥";board()}
+function predict(p){myPred=p;document.querySelectorAll('#predBtns button').forEach(b=>b.disabled=true);predMsg.innerText="🔒 Locked: "+p}
+function draw(){let x=graph.getContext('2d');x.clearRect(0,0,700,120);x.strokeStyle="#ffd700";x.lineWidth=4;x.beginPath();hist.forEach((v,i)=>i?x.lineTo(i*35,110-v):x.moveTo(0,110-v));x.stroke()}
+socket.on('score',d=>{let s=d.score||0,w=d.wickets||0,o=d.overs||0,diff=s-last,isW=w>lastW;last=s;lastW=w;
+score.innerText=s;wickets.innerText=w;overs.innerText=o;crr.innerText=o>0?(s/parseFloat(o)).toFixed(2):0;
+batting.innerText=d.batting=="AUS"?"🇦🇺 AUSTRALIA":"🇮🇳 INDIA";target.innerText=d.target?"🎯 Target "+d.target:"";
+let win=Math.max(5,Math.min(95,50+s/10-w*6));indBar.style.width=win+"%";indWin.innerText=Math.round(win)+"%";ausWin.innerText=Math.round(100-win)+"%";hist.push(win);if(hist.length>20)hist.shift();draw();
+let ball=isW?"W":diff>=6?"6":diff==4?"4":diff<=0?"0":""+diff;
+balls.innerHTML+=`<div class="ball ${ball=='4'?'four':ball=='6'?'six':ball=='W'?'w':''}">${ball}</div>`;if(balls.children.length>12)balls.firstChild.remove();
+aiText.innerText=ball=="W"?"😱 WICKET! Momentum shifts!":ball=="6"?"🚀 SIX! Super shot!":ball=="4"?"🔥 FOUR! Beautiful!":"Dot / single. Rotate strike.";
+if(myPred){if(myPred==ball){points+=100;correct++;let me=players.find(x=>x.me);me.p=points;me.c=correct;board();predMsg.innerText="🎉 Correct +100"}else predMsg.innerText="❌ Wrong, ball "+ball;document.getElementById('points').innerText=points;myPred=null;document.querySelectorAll('#predBtns button').forEach(b=>b.disabled=false)}});
+chatIn.onkeydown=e=>{if(e.key=="Enter"&&chatIn.value){chat.innerHTML+=`<p><b>You:</b> ${chatIn.value}</p>`;chatIn.value=""}};
+board();draw();
+</script></body></html>
